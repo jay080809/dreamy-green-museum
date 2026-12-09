@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#dcebdc">
+<title>A Little World Made For You</title>
+<style>
+:root{--sage:#dcebdc;--deep:#254b3b;--rose:#d85d72;--gold:#d8ad58}
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#dcebdc;font-family:Georgia,serif}
+canvas{display:block}
+#overlay{position:fixed;inset:0;z-index:10;display:flex;align-items:center;justify-content:center;padding:22px;background:linear-gradient(135deg,rgba(19,53,40,.88),rgba(49,77,58,.78));color:#fff;text-align:center}
+.panel{width:min(540px,100%);padding:30px 26px;border:1px solid rgba(255,255,255,.35);border-radius:26px;background:rgba(245,249,239,.12);backdrop-filter:blur(12px);box-shadow:0 20px 70px #10271d66}
+.eyebrow{letter-spacing:.22em;text-transform:uppercase;font:11px Arial,sans-serif;color:#e5d8a7}
+h1{font-size:clamp(34px,8vw,58px);font-weight:normal;line-height:1.05;margin:14px 0}
+p{line-height:1.65}
+button{border:0;border-radius:999px;padding:14px 23px;margin:7px;background:#e4c878;color:#263e30;font-weight:bold;font-size:14px;letter-spacing:.04em;cursor:pointer}
+button.secondary{background:#edf3e8;color:#345340}
+#hud{position:fixed;z-index:4;top:14px;left:50%;transform:translateX(-50%);padding:9px 15px;border-radius:99px;background:#173c2cbb;color:#fff;font:12px Arial,sans-serif;white-space:nowrap;pointer-events:none}
+#tip{position:fixed;z-index:4;bottom:15px;left:50%;transform:translateX(-50%);background:#173c2cbb;color:white;border-radius:12px;padding:9px 12px;font:12px Arial,sans-serif;text-align:center;max-width:90%;pointer-events:none}
+#joy{position:fixed;z-index:5;left:22px;bottom:25px;width:116px;height:116px;border-radius:50%;border:2px solid #fff9;background:#ffffff40;display:none;touch-action:none}
+#knob{position:absolute;width:46px;height:46px;border-radius:50%;background:#f1d58b;left:33px;top:33px;box-shadow:0 3px 12px #193c2b55}
+#look{position:fixed;z-index:5;right:18px;bottom:30px;color:white;background:#173c2c99;padding:10px 12px;border-radius:12px;font:11px Arial,sans-serif;display:none;pointer-events:none}
+#viewer,#end{position:fixed;inset:0;z-index:12;display:none;align-items:center;justify-content:center;padding:20px;background:#10251deF;color:white;text-align:center}
+#viewer img{max-width:min(82vw,650px);max-height:62vh;object-fit:contain;border:10px solid #c8a96c;background:#eee;box-shadow:0 15px 50px #0009}
+#caption{font-style:italic;color:#e9d9a9}
+#photoInput{display:none}
+.small{font:12px Arial,sans-serif;color:#e8efe5;opacity:.9}
+@media(pointer:coarse){#joy,#look{display:block}}
+</style>
+</head>
+<body>
+<div id="overlay">
+ <div class="panel">
+  <div class="eyebrow">A tiny world, made with care</div>
+  <h1>A Little World<br>Made For You 🌿</h1>
+  <p>Wander through a garden gallery, discover sunflowers, explore a little Paris-inspired corner, and find the pictures waiting on the walls.</p>
+  <button id="enter">ENTER THE GALLERY ✨</button>
+  <p class="small">Computer: WASD / arrow keys + mouse<br>Phone: left joystick + drag to look</p>
+ </div>
+</div>
+<div id="hud">🌿 THE GARDEN GALLERY</div>
+<div id="tip">Walk close to a framed picture and tap/click it to view</div>
+<div id="joy"><div id="knob"></div></div>
+<div id="look">Drag here to look around</div>
+
+<div id="viewer">
+ <div class="panel">
+  <img id="large" alt="Gallery picture">
+  <p id="caption"></p>
+  <button id="close" class="secondary">BACK TO THE GALLERY</button>
+ </div>
+</div>
+<div id="end">
+ <div class="panel">
+  <div class="eyebrow">You made it to the last room</div>
+  <h1>And that's the little tour 🌻</h1>
+  <p>Some people bring a little extra brightness into the world just by being themselves.</p>
+  <h2 style="font-weight:normal;color:#f1d58b">Keep being wonderfully you.</h2>
+  <button id="again">WANDER AGAIN</button>
+ </div>
+</div>
+<input id="photoInput" type="file" accept="image/*" multiple>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0xcbdccf);
+scene.fog=new THREE.Fog(0xcbdccf,24,78);
+const camera=new THREE.PerspectiveCamera(72,innerWidth/innerHeight,.1,120);
+camera.position.set(0,1.65,23);
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth,innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.8));
+renderer.shadowMap.enabled=true;
+renderer.outputColorSpace=THREE.SRGBColorSpace;
+document.body.appendChild(renderer.domElement);
+
+scene.add(new THREE.HemisphereLight(0xf5fff1,0x687d69,2.0));
+const sun=new THREE.DirectionalLight(0xfff0d0,2.1);sun.position.set(-5,10,8);sun.castShadow=true;scene.add(sun);
+const warm=new THREE.PointLight(0xffd99b,18,24);warm.position.set(0,3.7,8);scene.add(warm);
+
+const mats={
+ floor:new THREE.MeshStandardMaterial({color:0xb8cdbb,roughness:.86}),
+ wall:new THREE.MeshStandardMaterial({color:0xf3f2e6,roughness:.9}),
+ green:new THREE.MeshStandardMaterial({color:0x547b60,roughness:.9}),
+ trim:new THREE.MeshStandardMaterial({color:0xb8955b,metalness:.25,roughness:.45}),
+ dark:new THREE.MeshStandardMaterial({color:0x263d34,roughness:.8}),
+ red:new THREE.MeshStandardMaterial({color:0xb83245,roughness:.75}),
+ black:new THREE.MeshStandardMaterial({color:0x24252a,roughness:.8}),
+ leaf:new THREE.MeshStandardMaterial({color:0x4f875a,roughness:.8}),
+ petal:new THREE.MeshStandardMaterial({color:0xffc928,roughness:.7}),
+ center:new THREE.MeshStandardMaterial({color:0x49321d,roughness:.9})
+};
+function cube(w,h,d,x,y,z,mat, parent=scene){
+ const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m;
+}
+function sphere(r,x,y,z,mat,parent=scene,sx=1,sy=1,sz=1){
+ const m=new THREE.Mesh(new THREE.SphereGeometry(r,16,12),mat);m.position.set(x,y,z);m.scale.set(sx,sy,sz);m.castShadow=true;parent.add(m);return m;
+}
+// Three connected gallery zones, laid out along the z axis.
+cube(13,.35,66,0,-.18,-7,mats.floor);
+cube(13,.25,66,0,4.35,-7,mats.wall);
+cube(.3,4.5,66,-6.5,2.05,-7,mats.wall);
+cube(.3,4.5,66,6.5,2.05,-7,mats.wall);
+for(let z=25;z>=-39;z-=8){
+ cube(12.7,.09,.09,0,.15,z,mats.trim);
+ const lamp=new THREE.PointLight(0xffe4bb,15,13);lamp.position.set(0,4,z);scene.add(lamp);
+ sphere(.13,0,4.12,z,new THREE.MeshBasicMaterial({color:0xffe5b2}));
+}
+// Rear wall and garden-room doorway accents
+cube(13,4.5,.35,0,2.05,-40,mats.wall);
+// room divider arches (leave broad opening in center)
+for(const z of [9,-9,-27]){
+ cube(.35,4.5,.35,-6.5,2.05,z,mats.green);
+ cube(.35,4.5,.35,6.5,2.05,z,mats.green);
+ cube(13, .18,.35,0,4.25,z,mats.green);
+}
+// decorative columns
+for(let z=22;z>=-34;z-=6){
+ for(const x of [-5.9,5.9]){
+  cube(.25,3.6,.25,x,1.8,z,mats.green);
+  cube(.42,.18,.42,x,3.65,z,mats.trim);
+  cube(.42,.18,.42,x,.12,z,mats.trim);
+ }
+}
+// framed photos, alternating walls; photo files are optional until user adds them
+const photoDefs=[
+ ['photos/photo1.jpg','A little sunshine'],
+ ['photos/photo2.jpg','A moment to remember'],
+ ['photos/photo3.jpg','Simply wonderful'],
+ ['photos/photo4.jpg','A bright little memory'],
+ ['photos/photo5.jpg','A smile worth framing'],
+ ['photos/photo6.jpg','One of a kind'],
+ ['photos/photo7.jpg','A lovely day'],
+ ['photos/photo8.jpg','A favourite moment']
+];
+const paintings=[];
+const textureLoader=new THREE.TextureLoader();
+photoDefs.forEach((p,i)=>{
+ const side=i%2===0?-1:1, z=18-Math.floor(i/2)*9;
+ const group=new THREE.Group();group.position.set(side*6.28,2.25,z);
+ group.rotation.y=side===-1?Math.PI/2:-Math.PI/2;
+ cube(2.35,3.05,.16,0,0,0,mats.trim,group);
+ cube(2.12,2.82,.05,0,0,.105,new THREE.MeshStandardMaterial({color:0xe7e5d9}),group);
+ const photoMat=new THREE.MeshBasicMaterial({color:0xc9d9c9});
+ const pic=new THREE.Mesh(new THREE.PlaneGeometry(2.04,2.72),photoMat);pic.position.z=.14;group.add(pic);
+ textureLoader.load(p[0],t=>{t.colorSpace=THREE.SRGBColorSpace;photoMat.map=t;photoMat.color.set(0xffffff);photoMat.needsUpdate=true;},undefined,()=>{});
+ group.userData={file:p[0],caption:p[1]};
+ scene.add(group);paintings.push(group);
+ // tiny gold plaque below each painting
+ cube(.9,.12,.08,side*6.18, .52,z-.0,mats.trim);
+});
+// Botanical leaves / planters
+function plant(x,z){
+ const potMat=new THREE.MeshStandardMaterial({color:0x9a7256});
+ const pot=cube(.55,.55,.55,x,.28,z,potMat);
+ for(let i=0;i<5;i++){
+  const leaf=new THREE.Mesh(new THREE.SphereGeometry(.28,12,10),mats.leaf);
+  leaf.scale.set(.45,1.6,.5);leaf.position.set(x+(i-2)*.12,1.05+Math.random()*.25,z);leaf.rotation.z=(i-2)*.35;scene.add(leaf);
+ }
+}
+for(let z=20;z>=-35;z-=9){plant(-4.7,z);plant(4.7,z-3);}
+// Sunflowers built from petals around dark centers
+function sunflower(x,z,scale=1){
+ const stem=cube(.10,1.8*scale,.10,x,.9*scale,z,mats.leaf);stem.rotation.z=-.08;
+ const headY=1.9*scale;
+ for(let i=0;i<12;i++){
+  const a=i*Math.PI*2/12;
+  const pet=sphere(.19*scale,x+Math.cos(a)*.37*scale,headY+Math.sin(a)*.37*scale,z,mats.petal,scene,1.5,.65,.42);
+  pet.rotation.z=a;
+ }
+ sphere(.25*scale,x,headY,z,mats.center);
+ const leaf1=sphere(.22*scale,x-.22*scale,.85*scale,z,mats.leaf,scene,1.5,.55,.5);leaf1.rotation.z=-.4;
+ const leaf2=sphere(.22*scale,x+.22*scale,1.1*scale,z,mats.leaf,scene,1.5,.55,.5);leaf2.rotation.z=.4;
+}
+for(let z=15;z>=-30;z-=12){sunflower(-3.9,z,1);sunflower(3.9,z-4,.85);}
+// Paris / Miraculous-inspired corner: red-black spotted panels and stylized rooftops
+cube(3.4,2.5,.22,0,2.05,-29,mats.red);
+for(let row=0;row<3;row++)for(let col=0;col<4;col++){
+ sphere(.12,-1.2+col*.8,1.25+row*.72,-28.86,mats.black);
+}
+cube(3.7,.18,.45,0,.75,-29,mats.trim);
+// decorative rooftop silhouettes in the final stretch
+for(const x of [-3.8,3.8]){
+ const roof=cube(1.7,1.2,.5,x,.6,-33,mats.dark);roof.rotation.z=x<0?.18:-.18;
+}
+// glowing butterfly-like decorations
+const glowMat=new THREE.MeshBasicMaterial({color:0xffe8a6});
+for(let i=0;i<18;i++){
+ const x=(Math.sin(i*4.1))*4.8, y=2.4+Math.sin(i*2.3)*1.1,z=21-i*3.2;
+ sphere(.055,x,y,z,glowMat);
+}
+
+// photo viewer
+const viewer=document.getElementById('viewer'),large=document.getElementById('large');
+const caption=document.getElementById('caption');
+const ray=new THREE.Raycaster(),mouse=new THREE.Vector2();
+function inspect(clientX,clientY){
+ mouse.x=clientX/innerWidth*2-1;mouse.y=-(clientY/innerHeight)*2+1;
+ ray.setFromCamera(mouse,camera);
+ const hit=ray.intersectObjects(paintings.flatMap(g=>g.children),true)[0];
+ if(!hit)return;
+ let g=hit.object;while(g&&!g.userData.file)g=g.parent;
+ if(!g)return;
+ if(camera.position.distanceTo(g.position)>5.5)return;
+ large.src=g.userData.file;large.onerror=()=>{large.removeAttribute('src');large.alt='Add your photo file to the photos folder to display it here.'};
+ caption.textContent=g.userData.caption;viewer.style.display='flex';
+}
+document.getElementById('close').onclick=()=>viewer.style.display='none';
+
+// Controls: keyboard + mouse, mobile joystick + drag look
+let yaw=0,pitch=0,started=false,dragging=false,lastX=0,lastY=0;
+const keys={};addEventListener('keydown',e=>keys[e.key.toLowerCase()]=true);
+addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+const mobile=matchMedia('(pointer:coarse)').matches;
+const joy=document.getElementById('joy'),knob=document.getElementById('knob');
+let jx=0,jy=0,jid=null;
+joy.addEventListener('pointerdown',e=>{jid=e.pointerId;joy.setPointerCapture(jid);moveJoy(e)});
+joy.addEventListener('pointermove',e=>{if(e.pointerId===jid)moveJoy(e)});
+function moveJoy(e){const r=joy.getBoundingClientRect();let x=e.clientX-r.left-r.width/2,y=e.clientY-r.top-r.height/2,l=Math.hypot(x,y);if(l>38){x*=38/l;y*=38/l}jx=x/38;jy=y/38;knob.style.transform=`translate(${x}px,${y}px)`}
+function resetJoy(){jid=null;jx=jy=0;knob.style.transform='translate(0,0)'}
+joy.addEventListener('pointerup',resetJoy);joy.addEventListener('pointercancel',resetJoy);
+renderer.domElement.addEventListener('pointerdown',e=>{if(!started)return;if(mobile){dragging=true;lastX=e.clientX;lastY=e.clientY}else if(document.pointerLockElement!==renderer.domElement){renderer.domElement.requestPointerLock?.()}});
+addEventListener('pointerup',e=>{if(mobile&&dragging){if(Math.abs(e.clientX-lastX)<8&&Math.abs(e.clientY-lastY)<8)inspect(e.clientX,e.clientY);dragging=false}});
+addEventListener('pointermove',e=>{
+ if(mobile&&dragging){const dx=e.clientX-lastX,dy=e.clientY-lastY;lastX=e.clientX;lastY=e.clientY;yaw-=dx*.004;pitch=THREE.MathUtils.clamp(pitch-dy*.004,-.95,.95)}
+});
+document.addEventListener('mousemove',e=>{if(document.pointerLockElement===renderer.domElement){yaw-=e.movementX*.002;pitch=THREE.MathUtils.clamp(pitch-e.movementY*.002,-.95,.95)}});
+renderer.domElement.addEventListener('click',e=>{if(!mobile&&started&&document.pointerLockElement===renderer.domElement)inspect(e.clientX,e.clientY)});
+document.getElementById('enter').onclick=()=>{started=true;document.getElementById('overlay').style.display='none';if(!mobile)renderer.domElement.requestPointerLock?.()};
+document.getElementById('again').onclick=()=>{document.getElementById('end').style.display='none';camera.position.set(0,1.65,23);yaw=0;pitch=0;started=true};
+const clock=new THREE.Clock(),move=new THREE.Vector3();
+function animate(){
+ requestAnimationFrame(animate);const dt=Math.min(clock.getDelta(),.05);
+ if(started&&viewer.style.display!=='flex'&&document.getElementById('end').style.display!=='flex'){
+  let f=0,s=0;if(keys.w||keys.arrowup)f++;if(keys.s||keys.arrowdown)f--;if(keys.a||keys.arrowleft)s--;if(keys.d||keys.arrowright)s++;
+  f-=jy;s+=jx;move.set(Math.sin(yaw)*f+Math.cos(yaw)*s,0,-Math.cos(yaw)*f+Math.sin(yaw)*s);
+  if(move.length()>1)move.normalize();camera.position.addScaledVector(move,dt*4.1);
+  camera.position.x=THREE.MathUtils.clamp(camera.position.x,-5.45,5.45);
+  camera.position.z=THREE.MathUtils.clamp(camera.position.z,-38.7,24.5);
+  camera.position.y=1.65;camera.rotation.order='YXZ';camera.rotation.y=yaw;camera.rotation.x=pitch;
+  if(camera.position.z < -37.2){started=false;document.exitPointerLock?.();document.getElementById('end').style.display='flex'}
+ }
+ renderer.render(scene,camera);
+}
+animate();
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+</script>
+</body>
+</html>
